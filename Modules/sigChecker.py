@@ -16,8 +16,12 @@ except ImportError:
 
 try:
     import lief
+    LIEF_AVAILABLE = True
 except ImportError:
-    err_exit("Error: >lief< module not found.")
+    # LIEF has no wheel for some platforms (e.g. linux-aarch64/Termux). The rest
+    # of the signature checks keep working, only ELF carving needs the backend.
+    lief = None
+    LIEF_AVAILABLE = False
 
 try:
     from rich import print
@@ -142,7 +146,9 @@ class SignatureChecker:
 
         # ELF side
         if elf_offsets:
-            if auto_extract or user_confirm(f"{infoC} Do you want to extract executable files from target file[Y/n]?: "):
+            if not LIEF_AVAILABLE:
+                print(f"{errorS} LIEF is not available on this platform; ELF carving is disabled.")
+            elif auto_extract or user_confirm(f"{infoC} Do you want to extract executable files from target file[Y/n]?: "):
                 self.file_carver_for_elf_executables(elf_offsets)
 
     def search_possible_corrupt_mz_headers(self):
@@ -230,6 +236,9 @@ class SignatureChecker:
             return None
 
     def file_carver_for_elf_executables(self, offset_array):
+        if not LIEF_AVAILABLE:
+            print(f"{errorS} LIEF is not available on this platform; ELF carving is disabled.")
+            return
         for ofs in offset_array:
             binary = lief.parse(self.getbins_buffer[ofs:])
             if binary is not None:

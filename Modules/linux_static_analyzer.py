@@ -30,8 +30,12 @@ except:
 
 try:
     import lief
-except:
-    err_exit("Error: >lief< module not found.")
+    LIEF_AVAILABLE = True
+except ImportError:
+    # LIEF has no wheel for some platforms (e.g. linux-aarch64/Termux). Keep the
+    # module importable and report the missing backend where it is actually used.
+    lief = None
+    LIEF_AVAILABLE = False
 
 #--------------------------------------------- Legends
 infoS = f"[bold cyan][[bold red]*[bold cyan]][white]"
@@ -56,6 +60,8 @@ CATEGORIES = {
 
 class LinuxAnalyzer:
     def __init__(self, base_path, target_file, rule_path, strings_lines, mitre_data=None, enable_mitre=True):
+        if not LIEF_AVAILABLE:
+            err_exit(f"{errorS} LIEF is not available on this platform; Linux ELF analysis is disabled.")
         self.base_path = base_path
         self.target_file = target_file
         self.rule_path = rule_path

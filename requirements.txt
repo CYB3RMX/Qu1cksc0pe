@@ -11,7 +11,11 @@ pyaxmlparser
 yara-python==4.5.0
 prompt_toolkit==3.0.43
 frida-tools
-lief
+# LIEF only publishes glibc/musl wheels for linux-aarch64. On Android/Termux
+# (Bionic) pip cannot use them, falls back to a source build and fails. Skip the
+# default install there; install LIEF manually if a working wheel/build exists,
+# the analyzers use it whenever it can be imported.
+lief; sys_platform != "linux" or platform_machine != "aarch64"
 pdfminer.six
 requests
 rarfile

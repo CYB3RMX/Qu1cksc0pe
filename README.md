@@ -207,6 +207,28 @@ docker run -it --rm -v $(pwd):/data qu1cksc0pe:latest --file /data/suspicious_fi
 # ollama pull kimi-k2.5:cloud
 ```
 
+## Termux (Android)
+
+Termux has no `sudo` and uses its own package manager, so `setup.sh` detects the Termux `$PREFIX` and installs system packages with `pkg` instead:
+
+```bash
+pkg update
+pkg install python python-pip binutils unzip 7zip android-tools openjdk-17
+git clone --depth 1 https://github.com/CYB3RMX/Qu1cksc0pe
+cd Qu1cksc0pe
+bash setup.sh
+```
+
+Optional components (Ollama, `strace`, `ltrace`, `7z`) are skipped on Termux instead of aborting the setup.
+
+LIEF only ships glibc/musl wheels for `linux-aarch64`, which cannot be loaded on Termux (Android/Bionic); pip then tries a source build and fails. `requirements.txt` therefore skips LIEF on `linux-aarch64`, and the analysis modes that need it report that LIEF is unavailable instead of failing the whole install:
+
+- Linux ELF static analysis (`--analyze` against an ELF file).
+- ELF carving in `--sigcheck` (the magic number analysis itself still runs).
+- Machine type detection for the Linux binary emulation in `--watch`.
+
+If your arm64 system can use or build LIEF (e.g. a glibc distribution), `pip install lief` re-enables those modes automatically. A full Termux feature run has not been verified yet; treat other analyzers as untested on Android/ARM64.
+
 # Environment Variables
 You can change some analyzer behaviors via environment variables (useful for CI, reproducibility, or controlling report size/timeouts).
 

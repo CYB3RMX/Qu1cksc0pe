@@ -17,8 +17,17 @@ command_exists() {
   command -v "$1" >/dev/null 2>&1
 }
 
+# Termux has no sudo and ships its own package manager (`pkg`).
+IS_TERMUX=false
+if [ -n "${PREFIX:-}" ] && [[ "${PREFIX}" == *com.termux* ]]; then
+  IS_TERMUX=true
+fi
+
 run_with_privilege() {
-  if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+  if [[ "${IS_TERMUX}" == true ]]; then
+    # Termux runs as the app user; `pkg install` needs no elevation.
+    "$@"
+  elif [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
     "$@"
   elif command_exists sudo; then
     sudo "$@"
@@ -61,7 +70,15 @@ PKG_PIP=""
 PKG_ADB=""
 PKG_JAVA=""
 PKG_7Z=""
-if command_exists apt-get; then
+if [[ "${IS_TERMUX}" == true ]]; then
+  PKG_MANAGER="termux"
+  PKG_INSTALL_CMD=(pkg install -y)
+  PKG_PIP="python-pip"
+  PKG_ADB="android-tools"
+  PKG_JAVA="openjdk-17"
+  PKG_7Z="7zip"
+  log_info "Termux environment detected (using pkg)."
+elif command_exists apt-get; then
   PKG_MANAGER="apt"
   PKG_INSTALL_CMD=(apt-get install -y)
   PKG_PIP="python3-pip"
@@ -100,6 +117,31 @@ ensure_cmd_or_install() {
   log_info "Installing ${green}${pkg_name}${default}..."
   install_system_packages "$pkg_name"
   log_success "Installed ${pkg_name}."
+}
+
+# Optional extras: a missing package must not abort the setup on Termux, where
+# the package set is smaller and several tools are not available at all.
+ensure_cmd_or_install_optional() {
+  local cmd_name="$1"
+  local pkg_name="$2"
+  local note="${3:-}"
+  if [[ "${IS_TERMUX}" != true ]]; then
+    ensure_cmd_or_install "$@"
+    return
+  fi
+  if command_exists "$cmd_name"; then
+    log_info "${green}${cmd_name}${default} command is already installed."
+    return
+  fi
+  if [[ -n "$note" ]]; then
+    log_info "$note"
+  fi
+  log_info "Installing ${green}${pkg_name}${default}..."
+  if install_system_packages "$pkg_name" && command_exists "$cmd_name"; then
+    log_success "Installed ${pkg_name}."
+  else
+    log_info "Optional component '${cmd_name}' is not available on Termux; continuing without it."
+  fi
 }
 
 get_ollama_model_from_conf() {
@@ -278,9 +320,9 @@ ensure_cmd_or_install adb "$PKG_ADB"
 ensure_cmd_or_install strings binutils
 ensure_cmd_or_install dos2unix dos2unix
 ensure_cmd_or_install unzip unzip
-ensure_cmd_or_install 7z "$PKG_7Z" "Installing 7-Zip CLI (required for ACE archive extraction in archiveAnalyzer)."
-ensure_cmd_or_install strace strace "Installing strace (required for Linux dynamic analysis - PID monitoring)."
-ensure_cmd_or_install ltrace ltrace "Installing ltrace (required for Linux dynamic analysis - PID monitoring)."
+ensure_cmd_or_install_optional 7z "$PKG_7Z" "Installing 7-Zip CLI (required for ACE archive extraction in archiveAnalyzer)."
+ensure_cmd_or_install_optional strace strace "Installing strace (required for Linux dynamic analysis - PID monitoring)."
+ensure_cmd_or_install_optional ltrace ltrace "Installing ltrace (required for Linux dynamic analysis - PID monitoring)."
 
 # Ensure downloader is available
 if command_exists curl; then
@@ -293,7 +335,9 @@ else
 fi
 
 # Ensure Ollama
-if ensure_ollama; then
+if [[ "${IS_TERMUX}" == true ]]; then
+  log_info "Skipping Ollama on Termux (it is not shipped by the Termux packages)."
+elif ensure_ollama; then
   OLLAMA_MODEL="$(get_ollama_model_from_conf || true)"
   if [[ -n "${OLLAMA_MODEL}" ]]; then
     ensure_ollama_model "${OLLAMA_MODEL}" || true
