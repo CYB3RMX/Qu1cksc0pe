@@ -41,8 +41,10 @@ except Exception:
 
 try:
     import lief
+    LIEF_AVAILABLE = True
 except Exception:
     lief = None
+    LIEF_AVAILABLE = False
 
 # Legends
 errorS = f"[bold cyan][[bold red]![bold cyan]][white]"
@@ -108,8 +110,8 @@ def _build_pid_name_completer():
 # ── Emulation helpers ──────────────────────────────────────────────────────
 
 def _detect_machine_type(target_binary):
-    if lief is None:
-        print(f"{errorS} >lief< module not found. Cannot detect machine type for emulation.")
+    if not LIEF_AVAILABLE:
+        print(f"{errorS} LIEF is not available on this platform; Linux ELF analysis is disabled.")
         return None
     try:
         parsed = lief.parse(target_binary)
