@@ -155,6 +155,8 @@ _B64_RE   = re.compile(rb"[A-Za-z0-9+/]{60,}={0,2}")
 _BTC_RE   = re.compile(rb"\b(bc1[a-zA-HJ-NP-Z0-9]{25,39}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b")
 _ETH_RE   = re.compile(rb"\b0x[a-fA-F0-9]{40}\b")
 _XMR_RE   = re.compile(rb"\b4[0-9AB][1-9A-HJ-NP-Za-km-z]{93}\b")
+_XNO_RE   = re.compile(rb"\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b")
+_XNO_ALPHABET = "13456789abcdefghijkmnopqrstuwxyz"
 
 # Risk scoring weights
 _RISK_WEIGHTS = {
@@ -172,6 +174,26 @@ _RISK_WEIGHTS = {
     "download_staging":     2,
     "persistence":          3,
 }
+
+
+def _is_nano_address(address):
+    """Nano (XNO) address with a matching checksum.
+
+    After the prefix: 52 characters hold the 256-bit public key (after 4 zero
+    bits), the last 8 hold its 5-byte blake2b hash, byte-reversed.
+    """
+    try:
+        body = address.split("_", 1)[1]
+        value = 0
+        for ch in body:
+            value = (value << 5) | _XNO_ALPHABET.index(ch)
+    except (IndexError, ValueError):
+        return False
+    if len(body) != 60:
+        return False
+    key = (value >> 40).to_bytes(33, "big")[1:]
+    checksum = (value & 0xFFFFFFFFFF).to_bytes(5, "big")
+    return hashlib.blake2b(key, digest_size=5).digest()[::-1] == checksum
 
 
 def _to_text(v):
@@ -582,7 +604,7 @@ class AppleAnalyzer:
             return
 
         urls, ips, emails, b64_blobs = [], [], [], []
-        crypto = {"BTC": [], "ETH": [], "XMR": []}
+        crypto = {"BTC": [], "ETH": [], "XMR": [], "XNO": []}
         suspicious = {cat: [] for cat in _SUSPICIOUS_STRING_PATTERNS}
         seen = {"url": set(), "ip": set(), "email": set(), "b64": set()}
 
@@ -629,6 +651,11 @@ class AppleAnalyzer:
                 val = _to_text(m)
                 if val not in crypto["XMR"]:
                     crypto["XMR"].append(val)
+            for m in _XNO_RE.findall(raw):
+                val = _to_text(m)
+                # Checksum checked: random strings of the right shape are left out
+                if val not in crypto["XNO"] and _is_nano_address(val):
+                    crypto["XNO"].append(val)
 
             for category, patterns in _SUSPICIOUS_STRING_PATTERNS.items():
                 for pat in patterns:
